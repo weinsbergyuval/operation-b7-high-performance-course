@@ -115,27 +115,53 @@ int main(void)
 
     result.numeric_value = words[0];
     result.packet_count = packet_count;
-    (void)key;
-    (void)result;
-    /* TODO 2: format numeric_value as 16 bits. */
-    /* TODO 3: decode channels 1, 2, and 3 into result.fragments. */
+    /* A - 2. first packet as a 16-character binary string. */
+    if (!format_binary(result.numeric_value, 16, result.binary,
+                       sizeof(result.binary))) {
+        fputs("Could not format the first packet.\n", stderr);
+        goto cleanup;
+    }
+    /* A - 3. channels 1, 2 and 3 go into fragments[0], [1] and [2]. */
+    for (int channel = 1; channel <= 3; channel++) {
+        if (!decode_channel(packets, packet_count, (uint8_t)channel, key,
+                            result.fragments[channel - 1],
+                            sizeof(result.fragments[channel - 1]))) {
+            fputs("Could not decode a communication channel.\n", stderr);
+            goto cleanup;
+        }
+    }
 
     meetings = fopen(MEETING_PATH, "rb");
     if (meetings == NULL) {
         fputs("Could not open Mission 6 meeting evidence.\n", stderr);
         goto cleanup;
     }
-    /* TODO 4: find the one confirmed meeting, then close the file. */
+    /* A - 4. exactly one active meeting; the file is closed in cleanup if this fails. */
+    if (!find_confirmed_meeting(meetings, &result.meeting)) {
+        fputs("Could not find exactly one confirmed meeting.\n", stderr);
+        goto cleanup;
+    }
     result.raw_signed = (uint8_t)result.meeting.minute_adjust;
-    /* TODO 2: decode the meeting's raw_signed correction as 8 bits. */
+    /* A - 2. read the same 8 bits back as a signed two's-complement number. */
+    if (!decode_twos_complement(result.raw_signed, 8, &result.signed_value)) {
+        fputs("Could not decode the time correction.\n", stderr);
+        goto cleanup;
+    }
     if (fclose(meetings) != 0) {
         meetings = NULL;
         goto cleanup;
     }
     meetings = NULL;
 
-    /* TODO 5: resolve the meeting's location from channel 0xE. */
-    /* TODO 6: submit the fully computed result with mission6_report_success. */
+    /* A - 5. match the meeting's location code with the name hidden in channel 0xE. */
+    if (!resolve_location(packets, packet_count, key,
+                          result.meeting.location_code,
+                          result.location, sizeof(result.location))) {
+        fputs("Could not resolve the meeting location.\n", stderr);
+        goto cleanup;
+    }
+    /* A - 6. only the provided reporter prints the findings and the code. */
+    success = mission6_report_success(PACKET_PATH, MEETING_PATH, &result);
     if (!success) {
         fputs("Mission 6 evidence could not be fully verified.\n", stderr);
         goto cleanup;

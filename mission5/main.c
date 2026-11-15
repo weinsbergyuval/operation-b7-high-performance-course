@@ -15,11 +15,8 @@ int main(int argc, char *argv[])
     int submitted = 0;
     int result = 1;
 
-    (void)argc;
-    (void)argv;
-    (void)options;
-
-    /* TODO 1: call parse_launch_options with argc, argv, and options. */
+    /* A - 1. read and check the command line before touching the evidence. */
+    options_ready = parse_launch_options(argc, argv, &options);
     if (!options_ready) {
         fputs("Invalid emergency launch options.\n", stderr);
         goto cleanup;
@@ -29,13 +26,18 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    /* TODO 2: find the first matching pending admin authorization. */
+    /* A - 2. ids come from the evidence (never hard-coded); we need an admin approver. */
+    authorization = find_authorization(evidence.records, evidence.record_count,
+                                       evidence.request_id, evidence.unit_id,
+                                       M5_ADMIN_CLEARANCE);
     if (authorization == NULL) {
         fputs("No usable emergency authorization was found.\n", stderr);
         goto cleanup;
     }
 
-    /* TODO 3: initialize request from options, authorization, and steps. */
+    /* A - 3. build our own copy of the request (still pending, approved == 0). */
+    request_ready = emergency_request_init(&request, &options, authorization,
+                                           evidence.steps, evidence.step_count);
     if (!request_ready) {
         fputs("Could not stage the emergency request.\n", stderr);
         goto cleanup;
@@ -46,13 +48,15 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    /* TODO 4: validate the complete request. */
+    /* A - 4. final check after PORT_8080; we never set approved ourselves. */
+    request_valid = validate_emergency_request(&request);
     if (!request_valid) {
         fputs("Emergency request validation failed.\n", stderr);
         goto cleanup;
     }
 
-    /* TODO 5: submit the validated request to the local simulator. */
+    /* A - 5. send it only now, after every check passed. */
+    submitted = mission5_submit_request(&evidence, &request);
     if (!submitted) {
         fputs("Emergency control rejected the request.\n", stderr);
         goto cleanup;
@@ -60,6 +64,7 @@ int main(int argc, char *argv[])
     result = 0;
 
 cleanup:
+    /* A - runs on every path; both frees are safe even if nothing was allocated yet. */
     emergency_request_free(&request);
     mission5_evidence_free(&evidence);
     return result;
