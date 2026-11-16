@@ -68,7 +68,7 @@ Access code: `B7-M2-CCRZLMJW`
 
 **תשובת הצוות:**
 
-The recovered messages show the plan: the Beershevanator activates at midnight to take over traffic, access systems and city infrastructure, and it's paid for by Iranian sponsors. Plankton opened PORT_8080 for Greta's ships, and Doofenshmirtz connected a self-destruct button to the server so it can be pressed remotely. Most importantly, Evil Morty and agent 67 have a private channel that keeps working even if the Beershevanator stops, and the others don't know about it. So stopping the machine isn't enough. we need to deal with 67 and Morty too.
+The recovered messages show the plan: the Beershevanator activates at midnight to take over traffic, access systems and city infrastructure, and it's paid for by Iranian sponsors. Plankton opened PORT_8080 for Greta's ships, and Doofenshmirtz connected a self-destruct button to the server so it can be pressed remotely. Most importantly, Evil Morty and agent 67 have a private channel that keeps working even if the Beershevanator stops, and the others don't know about it. So stopping the machine isn't enough. We need to deal with 67 and Morty too.
 
 Access code: `B7-M3-XIEQJNMM`
 
@@ -81,7 +81,7 @@ Access code: `B7-M3-XIEQJNMM`
 
 1. A `const char *` passed in is borrowed. We can read it and copy it, but we don't keep its address and we never free it, since the caller owns it. The store owns its `messages` array and every `text` that `message_init` allocated, so only the store frees them, through `message_free` and `store_free`.
 
-2. Everything `dest` already allocated - the array and the strings copied so far has to be freed, and `dest` has to go back to empty. Otherwise the memory leaks and `dest` is left as a half copy that looks valid. We do it by calling `store_free(dest)` before returning 0.
+2. Everything `dest` already allocated (the array and the strings copied so far) has to be freed, and `dest` has to go back to empty. Otherwise the memory leaks and `dest` is left as a half copy that looks valid. We do it by calling `store_free(dest)` before returning 0.
 
 ---
 
@@ -93,7 +93,7 @@ Access code: `B7-M3-XIEQJNMM`
 
 **תשובת הצוות:**
 
-After fixing the four bugs the emergency controller works. We recovered the command categories (including `EMERGENCY_CONTROL`), the self-destruct component (`EMERGENCY_CORE` at index 2, role `SELF_DESTRUCT_INTERFACE`), the emergency workflow `PREPARE_EMERGENCY` → `REQUEST_AUTHORIZATION` → `EXECUTE_COMMAND`, and a pending `SELF_DESTRUCT_PREPARE` command. The self-destruct interface is ready, but the command can't run yet because the authorization step is missing, and the Beershevanator is still set to activate at midnight. So the next step is to get that authorization.
+After fixing the four bugs the controller works again. We found the self-destruct component, `EMERGENCY_CORE` at index 2, and the emergency steps: prepare, request authorization and execute. A `SELF_DESTRUCT_PREPARE` command is waiting, but it can't run because there's no authorization yet, and the machine is still set for midnight. So next we need to get that authorization.
 
 Access code: `B7-M4-CCIAFQVB`
 
@@ -103,27 +103,27 @@ Access code: `B7-M4-CCIAFQVB`
 
 **שלב A:**
 
-Bug: the check `length > capacity` let a command with `length == capacity` through, so `memcpy` wrote the `'\0'` one byte past the buffer (off-by-one).
-Fix: changed it to `length >= capacity`, so there must be room for the terminator too.
-Test: `"ABC"` with capacity 3 returns 0 and leaves `output` as `""`; with capacity 4 it returns 1 and copies `"ABC"`. `make test-a` and `make debug-a` pass.
+Bug: the check was `length > capacity`, so a string as long as the capacity got through and the `'\0'` was written one byte past the buffer.
+Fix: changed it to `>=` so there's room for the `'\0'` too.
+Test: "ABC" with capacity 3 now returns 0, and with capacity 4 it copies "ABC". `make test-a` passes.
 
 **שלב B:**
 
-Bug: `(size_t)index > count` accepted `index == count` and returned the address right after the end of the array (valid indexes are only `0..count-1`).
-Fix: changed it to `>=`. The cast to `size_t` is safe because `index < 0` is checked before it.
-Test: in an array of 3 units, index 3 returns `NULL` and index 2 returns `&units[2]`. `make test-b` passes.
+Bug: `index > count` let `index == count` through, which is one past the end of the array.
+Fix: changed it to `>=`.
+Test: with 3 units, index 3 returns NULL and index 2 returns the last unit. `make test-b` passes.
 
 **שלב C:**
 
-Bug: `memmove` takes a number of bytes, but it got `remaining`, which is a number of commands. So only 2 bytes were moved instead of 72: one command ended up with the next command's `id` but its own `payload`, and the last command was wiped by the `memset`.
-Fix: pass `remaining * sizeof(*commands)`.
-Test: removing index 1 from `ONE, TWO, THREE, FOUR` gives `ONE, THREE, FOUR` with `count == 3` and the freed slot zeroed. Removing the first, last and only command also works. `make test-c` and `make debug-c` pass.
+Bug: `memmove` got the number of commands instead of the number of bytes, so it moved 2 bytes instead of 72 and the commands got mixed up.
+Fix: multiply it by `sizeof(*commands)`.
+Test: removing TWO from ONE, TWO, THREE, FOUR gives ONE, THREE, FOUR with count 3. `make test-c` passes.
 
 **שלב D:**
 
-Bug: `controller_schedule` freed `command->text` right after saving the command, so the pending command pointed to freed memory (use after free when reading it, double free when executing it). `make debug-d` reported a leak from `controller.c:65`.
-Fix: removed that `free`. The text belongs to the command, and it is freed only in `controller_execute_pending`, after it has been copied out.
-Test: schedule a command, change the source string, then execute it. The output has the original text, `*pending` becomes `NULL`, and `make debug-d` shows no leaks.
+Bug: `controller_schedule` freed the command's text right after saving it, so the pending command pointed to freed memory. `make debug-d` showed a leak from `controller.c:65`.
+Fix: removed that `free`. The text is freed later in `controller_execute_pending`, after it's copied out.
+Test: schedule a command and run it. The output has the right text and `make debug-d` shows no leaks.
 
 ### חקירת GDB אחת
 
@@ -131,7 +131,7 @@ Test: schedule a command, change the source string, then execute it. The output 
 
 **תשובת הצוות:**
 
-We chose stage C. Plain gdb can't attach inside Docker on Apple, so we ran the test under qemu's gdb stub (`B7_M4_MODE=C qgdb ./mission4_gdb`). We set `break controller.c:43` in `controller_remove_command` and used `continue`; it stopped on a call with `index=1` and a queue of 4 commands. `print remaining` showed 2, but `print sizeof(*commands)` showed 36, so `memmove` was going to move 2 bytes instead of 72. After stepping over the `memmove` with `next`, `print commands[0]@4` showed that element 1 had become `{id = 3, payload = "TWO"}`. After the `memset`, `FOUR` was gone and `count` was 3. This showed that the third argument of `memmove` is a byte count, not an element count.
+We chose stage C. Regular gdb didn't work inside Docker on our Mac, so we used qemu's gdb stub (`B7_M4_MODE=C qgdb ./mission4_gdb`). We put `break controller.c:43` in `controller_remove_command` and ran `continue` until it stopped with index 1 and 4 commands in the queue. `print remaining` showed 2 and `print sizeof(*commands)` showed 36, so `memmove` was about to move 2 bytes instead of 72. After `next`, `print commands[0]@4` showed element 1 as `{id = 3, payload = "TWO"}`, half of one command and half of another. That's how we saw that the third argument of `memmove` is in bytes, not elements.
 
 ---
 
@@ -143,9 +143,9 @@ We chose stage C. Plain gdb can't attach inside Docker on Apple, so we ran the t
 
 **תשובת הצוות:**
 
-The evidence had a pending authorization for our request and unit from an admin approver (clearance 5), but it wasn't approved yet. The missing approval came through `PORT_8080`. Plankton had given Greta administrator privileges on the port and left the emergency authorization interface connected to her admin session, and that is how the request got approved. After validation the self-destruct command was sent, the Beershevanator was destroyed and Be'er Sheva is safe.
+We found a pending authorization for our request from an admin with clearance 5, but it wasn't approved yet. The approval came through `PORT_8080`, because Plankton gave Greta admin rights on the port and left the emergency authorization connected to her session. After that the self-destruct command was sent and the Beershevanator was destroyed.
 
-What is still unknown: the Beershevanator was only a distraction. Evil Morty's real target was a classified project developed at Ben-Gurion University with the government. Agent 67 reached it, disguised in the stolen David the Camel costume, but it isn't known whether any information was accessed or copied. Evil Morty is still at large and Agent 67's real identity is unknown.
+What's still unknown: the whole attack was a distraction. Morty's real target was a classified project at Ben-Gurion University, and agent 67 got to it dressed in the stolen David the Camel costume. We don't know if anything was copied, Morty is still free, and we don't know who 67 really is.
 
 Access code: `B7-M5-KYHFYJVL`
 
@@ -157,8 +157,8 @@ Access code: `B7-M5-KYHFYJVL`
 
 **תשובת הצוות:**
 
-1. A pending request has `approved == 0`: it was found and prepared, but nobody with authority approved it yet. An approved request has `approved == 1` because the authorization service (`mission5_authorize_via_port`) actually granted it. Changing the field by hand would only make the request look approved, without a real approval behind it, so it would bypass the exact check the controller relies on. That's why our code only reads `approved`: `find_authorization` looks for 0, `validate_emergency_request` requires 1, and nothing in our code writes it.
+1. A pending request has `approved == 0`, so nobody with authority approved it yet. An approved one has `approved == 1` because the authorization service really approved it. If we just set it to 1 ourselves, the request would look approved without anyone approving it, which defeats the whole check. So our code only reads `approved` and never writes it.
 
-2. The device name and the steps array are heap copies owned by the request (`malloc` + `memcpy`), and `mode`, `action` and the authorization record are copied by value into the struct. If the request only kept pointers into the evidence store, then after `mission5_evidence_free` (or any change to the source) they would point to freed or changed memory. The request could then be read as garbage, fail validation, or crash (use after free). Also, because `authorization` is a copy, approving it doesn't change the original record in the evidence.
+2. The device name and the steps array have to be our own copies, made with `malloc` and copied over. The mode, action and authorization record are copied into the struct too. If we only kept pointers to the evidence, they would point to freed memory once the evidence is freed, and the request could turn into garbage or crash the program.
 
-3. Example: the steps arrive in the wrong order, for example `[1, 3, 2]`, so "execute" comes before "authorize". `validate_emergency_request` checks `step_count == 3` first and then `steps[0..2] == 1, 2, 3`, so it returns 0. In `main.c`, `request_valid` is 0, so the code jumps to `cleanup` and never calls `mission5_submit_request`. The same happens if `approved` is still 0 or the clearance is below `M5_ADMIN_CLEARANCE`.
+3. If the steps come in the wrong order, like 1, 3, 2, then execute happens before authorization. `validate_emergency_request` checks that there are exactly 3 steps in the order 1, 2, 3, so it returns 0. Then `main` jumps to cleanup and never calls `mission5_submit_request`.

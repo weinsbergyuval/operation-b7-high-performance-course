@@ -15,7 +15,7 @@ int main(int argc, char *argv[])
     int submitted = 0;
     int result = 1;
 
-    /* A - 1. read and check the command line before touching the evidence. */
+    // 1. read and check the command line before touching the evidence.
     options_ready = parse_launch_options(argc, argv, &options);
     if (!options_ready) {
         fputs("Invalid emergency launch options.\n", stderr);
@@ -26,7 +26,7 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    /* A - 2. ids come from the evidence (never hard-coded); we need an admin approver. */
+    // 2. ids come from the evidence (never hard-coded); we need an admin approver.
     authorization = find_authorization(evidence.records, evidence.record_count,
                                        evidence.request_id, evidence.unit_id,
                                        M5_ADMIN_CLEARANCE);
@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    /* A - 3. build our own copy of the request (still pending, approved == 0). */
+    // 3. build our own copy of the request (still pending, approved == 0).
     request_ready = emergency_request_init(&request, &options, authorization,
                                            evidence.steps, evidence.step_count);
     if (!request_ready) {
@@ -48,14 +48,14 @@ int main(int argc, char *argv[])
         goto cleanup;
     }
 
-    /* A - 4. final check after PORT_8080; we never set approved ourselves. */
+    // 4. final check after PORT_8080; we never set approved ourselves.
     request_valid = validate_emergency_request(&request);
     if (!request_valid) {
         fputs("Emergency request validation failed.\n", stderr);
         goto cleanup;
     }
 
-    /* A - 5. send it only now, after every check passed. */
+    // 5. send it only now, after every check passed.
     submitted = mission5_submit_request(&evidence, &request);
     if (!submitted) {
         fputs("Emergency control rejected the request.\n", stderr);
@@ -64,7 +64,7 @@ int main(int argc, char *argv[])
     result = 0;
 
 cleanup:
-    /* A - runs on every path; both frees are safe even if nothing was allocated yet. */
+    // runs on every path; both frees are safe even if nothing was allocated yet.
     emergency_request_free(&request);
     mission5_evidence_free(&evidence);
     return result;

@@ -115,13 +115,13 @@ int main(void)
 
     result.numeric_value = words[0];
     result.packet_count = packet_count;
-    /* A - 2. first packet as a 16-character binary string. */
+    // 2. first packet as a 16-character binary string.
     if (!format_binary(result.numeric_value, 16, result.binary,
                        sizeof(result.binary))) {
         fputs("Could not format the first packet.\n", stderr);
         goto cleanup;
     }
-    /* A - 3. channels 1, 2 and 3 go into fragments[0], [1] and [2]. */
+    // 3. channels 1, 2 and 3 go into fragments[0], [1] and [2].
     for (int channel = 1; channel <= 3; channel++) {
         if (!decode_channel(packets, packet_count, (uint8_t)channel, key,
                             result.fragments[channel - 1],
@@ -136,13 +136,13 @@ int main(void)
         fputs("Could not open Mission 6 meeting evidence.\n", stderr);
         goto cleanup;
     }
-    /* A - 4. exactly one active meeting; the file is closed in cleanup if this fails. */
+    // 4. exactly one active meeting; the file is closed in cleanup if this fails.
     if (!find_confirmed_meeting(meetings, &result.meeting)) {
         fputs("Could not find exactly one confirmed meeting.\n", stderr);
         goto cleanup;
     }
     result.raw_signed = (uint8_t)result.meeting.minute_adjust;
-    /* A - 2. read the same 8 bits back as a signed two's-complement number. */
+    // 2. read the same 8 bits back as a signed two's-complement number.
     if (!decode_twos_complement(result.raw_signed, 8, &result.signed_value)) {
         fputs("Could not decode the time correction.\n", stderr);
         goto cleanup;
@@ -153,14 +153,14 @@ int main(void)
     }
     meetings = NULL;
 
-    /* A - 5. match the meeting's location code with the name hidden in channel 0xE. */
+    // 5. match the meeting's location code with the name hidden in channel 0xE.
     if (!resolve_location(packets, packet_count, key,
                           result.meeting.location_code,
                           result.location, sizeof(result.location))) {
         fputs("Could not resolve the meeting location.\n", stderr);
         goto cleanup;
     }
-    /* A - 6. only the provided reporter prints the findings and the code. */
+    // 6. only the provided reporter prints the findings and the code.
     success = mission6_report_success(PACKET_PATH, MEETING_PATH, &result);
     if (!success) {
         fputs("Mission 6 evidence could not be fully verified.\n", stderr);
